@@ -1091,6 +1091,16 @@ public:
     }
 
     void seed(result_type _Value = default_seed) noexcept /* strengthened */ {
+        _I_state = _Word_count - 1;
+
+        for (size_t _Ix = 0; _Ix < _Word_count; ++_Ix) {
+            _Xx[_Ix] = 0u;
+        }
+
+        for (size_t _Ix = 0; _Ix < _Word_count; ++_Ix) {
+            _Yx[_Ix] = 0u;
+        }
+
         _Key[0] = static_cast<_Uint>(_Value & _Mask);
         for (size_t _Ix = 1; _Ix < _Array_size; ++_Ix) {
             _Key[_Ix] = 0u;
@@ -1098,7 +1108,17 @@ public:
     }
 
     template <class _Seed_seq, _Enable_if_seed_seq_t<_Seed_seq, philox_engine> = 0>
-    void seed(_Seed_seq& _Seq) noexcept /* strengthened */ {
+    void seed(_Seed_seq& _Seq) {
+        _I_state = _Word_count - 1;
+
+        for (size_t _Ix = 0; _Ix < _Word_count; ++_Ix) {
+            _Xx[_Ix] = 0u;
+        }
+
+        for (size_t _Ix = 0; _Ix < _Word_count; ++_Ix) {
+            _Yx[_Ix] = 0u;
+        }
+
         constexpr size_t _Kx = _Word_count / 2;
         constexpr int _Px    = (_Word_size + 31) / 32;
         uint32_t _Arr[_Kx * _Px];
@@ -1180,6 +1200,9 @@ public:
     template <class _Elem, class _S_Traits>
     friend basic_ostream<_Elem, _S_Traits>& operator<<(
         basic_ostream<_Elem, _S_Traits>& _Ostr, const philox_engine& _Eng) {
+        const auto _Save_flags = _Ostr.flags(ios_base::dec | ios_base::left);
+        const auto _Save_fill  = _Ostr.fill(' ');
+
         for (size_t _Ix = 0; _Ix < _Eng._Key.size(); ++_Ix) {
             _Ostr << _Eng._Key[_Ix] << ' ';
         }
@@ -1189,34 +1212,53 @@ public:
         }
 
         _Ostr << _Eng._I_state;
+
+        _Ostr.flags(_Save_flags);
+        _Ostr.fill(_Save_fill);
         return _Ostr;
     }
 
     template <class _Elem, class _S_Traits>
     friend basic_istream<_Elem, _S_Traits>& operator>>(basic_istream<_Elem, _S_Traits>& _Istr, philox_engine& _Eng) {
-        for (size_t _Ix = 0; _Ix < _Eng._Key.size(); ++_Ix) {
-            _Istr >> _Eng._Key[_Ix];
+        const auto _Save_flags = _Istr.flags(ios_base::dec | ios_base::skipws);
+
+        std::array<result_type, word_count + word_count / 2> _Buffer;
+        for (auto& _Val : _Buffer) {
+            _Istr >> _Val;
         }
 
-        for (size_t _Ix = 0; _Ix < _Eng._Xx.size(); ++_Ix) {
-            _Istr >> _Eng._Xx[_Ix];
+        size_t _I_buffer;
+        _Istr >> _I_buffer;
+
+        if (_Istr) {
+            auto _It = _Buffer.begin();
+            for (size_t _Ix = 0; _Ix < _Eng._Key.size(); ++_Ix) {
+                _Eng._Key[_Ix] = *_It++;
+            }
+
+            for (size_t _Ix = 0; _Ix < _Eng._Xx.size(); ++_Ix) {
+                _Eng._Xx[_Ix] = *_It++;
+            }
+
+            _Eng._I_state = _I_buffer;
+
+            if (_Eng._I_state != _Word_count - 1) {
+                // See `discard` for explanation of predecrement.
+                _Eng._Decrement_counter();
+                _Eng._Generate();
+            }
+        } else {
+            _Istr.setstate(ios_base::failbit);
         }
 
-        _Istr >> _Eng._I_state;
-
-        if (_Eng._I_state != _Word_count - 1) {
-            // See `discard` for explanation of predecrement.
-            _Eng._Decrement_counter();
-            _Eng._Generate();
-        }
-
+        _Istr.flags(_Save_flags);
         return _Istr;
     }
 
 private:
-    size_t _I_state               = _Word_count - 1;
-    array<_Uint, _Word_count> _Xx = {};
-    array<_Uint, _Word_count> _Yx = {};
+    size_t _I_state;
+    array<_Uint, _Word_count> _Xx;
+    array<_Uint, _Word_count> _Yx;
     array<_Uint, _Array_size> _Key;
 
     void _Generate() noexcept {
@@ -1233,7 +1275,7 @@ private:
                 _Uint _Mul_hi;
                 if constexpr (_Word_size <= 32) {
                     using _ProdType  = conditional_t<_Word_size <= 8, uint_fast16_t,
-                         conditional_t<_Word_size <= 16, uint_fast32_t, uint_fast64_t>>;
+                        conditional_t<_Word_size <= 16, uint_fast32_t, uint_fast64_t>>;
                     const auto _Prod = _ProdType{_Vx[2 * _Kx]} * _ProdType{multipliers[_Kx]};
                     _Mul_lo          = static_cast<_Uint>(_Prod & _Mask);
                     _Mul_hi          = static_cast<_Uint>(_Prod >> _Word_size);

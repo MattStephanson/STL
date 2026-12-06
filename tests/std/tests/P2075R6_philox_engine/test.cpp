@@ -119,14 +119,47 @@ void philox_streaming() {
     oss << expected_eng;
     assert(oss.str() == expected_str);
 
+    constexpr streamsize width = 12;
+    oss.clear();
+    oss.str("");
+    oss.fill('*');
+    oss.width(width);
+    oss.flags(ios::right | ios::hex);
+
+    string expected_with_width = expected_str;
+    const auto first_word_end  = expected_with_width.find(' ');
+    expected_with_width.insert(first_word_end, width - first_word_end, ' ');
+    oss << expected_eng;
+    assert(oss.str() == expected_with_width);
+    assert(oss.fill() == '*');
+    assert(oss.flags() == (ios::right | ios::hex));
+
     philox4x32 eng;
     istringstream{expected_str} >> eng;
     assert(eng == expected_eng);
     assert(eng() == expected_eng());
 }
 
+void philox_seed_tests() {
+    philox4x32 eng;
+    eng.discard(17);
+    eng.seed();
+    assert(eng == philox4x32{});
+
+    eng.discard(19);
+    eng.seed(3'141'592u);
+    assert(eng == philox4x32{3'141'592u});
+
+    seed_seq ssq1({3'141'592u});
+    seed_seq ssq2({3'141'592u});
+    eng.discard(23);
+    eng.seed(ssq1);
+    assert(eng == philox4x32{ssq2});
+}
+
 int main() {
     basic_philox_tests();
     philox_discard_tests();
     philox_streaming();
+    philox_seed_tests();
 }
